@@ -326,6 +326,23 @@ public class OrgHierarchyServiceImplTest {
     }
 
     @Test
+    public void readOrgHierarchyInfoValidatesOnlyWhenAccessTokenIsPresent() {
+        when(orgHierarchyRepository.findExisting(List.of("org-a")))
+                .thenReturn(Map.of("org-a", new OrgHierarchyDto("org-a", "Org A", null, false, 0)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        ApiRequest<OrgHierarchyInfoRequest> req = orgHierarchyInfoRequest("org-a", null, false, false);
+
+        // no accessToken sent - served anyway, validation skipped entirely
+        ApiResponse noTokenResponse = service.readOrgHierarchyInfo(req, null);
+        assertEquals(0, noTokenResponse.get("orgCount"));
+        verify(authUtils, never()).validateCallerAuthorizationAndFetchUserId(any());
+
+        // accessToken sent - still validated as usual, via the role-checked authorization method
+        service.readOrgHierarchyInfo(req, "token");
+        verify(authUtils, times(1)).validateCallerAuthorizationAndFetchUserId("token");
+    }
+
+    @Test
     public void readOrgHierarchyInfoIsChildOrgComparesDirectParentIdOrWalksChainUpDependingOnIncludeAllChildren() {
         // includeAllChildren=false - isChildOrg is a single direct-parent-id comparison, no chainUp for that check
         // itself; chainUp is still called exactly once, for the now-unconditional orgLevel (targeting childOrgId)

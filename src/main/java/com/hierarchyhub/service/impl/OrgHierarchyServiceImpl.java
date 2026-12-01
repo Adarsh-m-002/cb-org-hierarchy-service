@@ -58,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -480,8 +481,10 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     @Override
     @Transactional(value = OrgHierarchyTransactionConfig.ORG_HIERARCHY_TX_MANAGER, readOnly = true)
     public ApiResponse readOrgHierarchyInfo(ApiRequest<OrgHierarchyInfoRequest> request, String accessToken) {
-        authUtils.validateCallerAuthenticationAndFetchUserId(accessToken);
 
+        if (!StringUtils.isEmpty(accessToken)) {
+            authUtils.validateCallerAuthorizationAndFetchUserId(accessToken);
+        }
         OrgHierarchyInfoRequest body = request.getRequest();
         String parentOrgId = body.getParentOrgId();
         // childOrgId is optional - a caller that only wants parentOrgId's own counts doesn't need to name one

@@ -47,7 +47,7 @@ public class OrgHierarchyAdminController {
 
     @PostMapping("/hierarchy-info")
     public ResponseEntity<ApiResponse> readOrgHierarchyInfo(@Valid @RequestBody ApiRequest<OrgHierarchyInfoRequest> request,
-            @RequestHeader(Constants.AUTH_TOKEN_HEADER) String accessToken) {
+            @RequestHeader(value = Constants.AUTH_TOKEN_HEADER, required = false) String accessToken) {
         ApiResponse response = orgHierarchyService.readOrgHierarchyInfo(request, accessToken);
         return new ResponseEntity<>(response, response.getResponseCode());
     }

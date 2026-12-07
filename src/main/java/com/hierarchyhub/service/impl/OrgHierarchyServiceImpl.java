@@ -703,9 +703,11 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
                     ElasticsearchUtil.term(Constants.IDENTIFIER + Constants.RAW_FIELD_SUFFIX, query),
                     ElasticsearchUtil.matchPhrasePrefix(Constants.ORG_NAME, query))));
         }
+
         List<ObjectNode> mustNot = List.of(
-                ElasticsearchUtil.exists(Constants.PARENT_PATH_ID_KEY),
-                ElasticsearchUtil.term(Constants.PARENT_PATH_ID_KEY + Constants.RAW_FIELD_SUFFIX, Constants.EMPTY_PARENT_PATH));
+                ElasticsearchUtil.boolQuery(
+                        List.of(ElasticsearchUtil.exists(Constants.PARENT_PATH_ID_KEY)),
+                        List.of(ElasticsearchUtil.term(Constants.PARENT_PATH_ID_KEY + Constants.RAW_FIELD_SUFFIX, Constants.EMPTY_PARENT_PATH))));
         return ElasticsearchUtil.boolQuery(must, mustNot);
     }
 

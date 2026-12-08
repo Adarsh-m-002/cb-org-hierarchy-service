@@ -290,6 +290,26 @@ public class OrgHierarchyServiceImplTest {
         assertEquals(0, items.size());
     }
 
+    @Test
+    public void unmappedOrgsQueryExcludesOnlyPresentAndNonEmptyParentPathIdNotMerelyPresent() {
+        when(externalServiceProperties.getElasticsearchIndexAlias()).thenReturn("org_alias");
+        when(elasticsearchUtil.scrollSearch(eq("org_alias"), any(ObjectNode.class), anyInt(), anyInt())).thenReturn(List.of());
+        when(orgHierarchyRepository.findActiveMappedIds(any())).thenReturn(java.util.Set.of());
+        UnmappedOrgsRequest body = new UnmappedOrgsRequest();
+        body.setFilters(new UnmappedOrgsFilter());
+        ApiRequest<UnmappedOrgsRequest> request = new ApiRequest<>();
+        request.setRequest(body);
+        ArgumentCaptor<ObjectNode> queryCaptor = ArgumentCaptor.forClass(ObjectNode.class);
+
+        service.searchUnmappedOrganisations(request, "token");
+
+        verify(elasticsearchUtil).scrollSearch(eq("org_alias"), queryCaptor.capture(), anyInt(), anyInt());
+        ObjectNode outerMustNotEntry = (ObjectNode) queryCaptor.getValue().path("bool").path("must_not").get(0);
+        ObjectNode nestedBool = (ObjectNode) outerMustNotEntry.path("bool");
+        assertEquals("parentPathId", nestedBool.path("must").get(0).path("exists").path("field").asText());
+        assertEquals("", nestedBool.path("must_not").get(0).path("term").path("parentPathId.raw").asText());
+    }
+
     private static ApiRequest<OrgHierarchySearchRequest> requestWith(OrgHierarchySearchFilter filters, String query, Integer page, Integer limit) {
         OrgHierarchySearchRequest body = new OrgHierarchySearchRequest();
         body.setFilters(filters);

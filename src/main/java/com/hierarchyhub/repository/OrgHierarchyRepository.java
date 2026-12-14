@@ -61,9 +61,21 @@ public class OrgHierarchyRepository {
         return jdbc.queryForList(OrgHierarchySql.CHAIN_UP, p, String.class);
     }
 
+    /** The L0 root {@code id} belongs to - a single row, not the whole ancestor chain {@link #chainUp} returns. */
+    public String findRootOrgId(String id) {
+        MapSqlParameterSource p = params(Constants.ID, id).addValue(Constants.MAX_DEPTH, maxDepth);
+        return jdbc.queryForObject(OrgHierarchySql.FIND_ROOT_ID, p, String.class);
+    }
+
     public boolean hasChildren(String id) {
         Boolean has = jdbc.queryForObject(OrgHierarchySql.HAS_CHILDREN, params("id", id), Boolean.class);
         return Boolean.TRUE.equals(has);
+    }
+
+    /** Null if {@code id} isn't in the hierarchy at all; true if it's an active L0 root (no parent, not idle), false otherwise. */
+    public Boolean isActiveRootOrg(String id) {
+        List<Boolean> rows = jdbc.queryForList(OrgHierarchySql.IS_ACTIVE_ROOT_ORG, params(Constants.ID, id), Boolean.class);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     public List<OrgHierarchyDtoWithDepth> findDescendants(String orgId, int depthLimit, String queryExact, String queryPattern,

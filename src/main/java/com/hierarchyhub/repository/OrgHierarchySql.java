@@ -48,6 +48,10 @@ final class OrgHierarchySql {
     static final String HAS_CHILDREN =
             "SELECT EXISTS (SELECT 1 FROM " + TABLE_NAME + " WHERE parent_id = :id)";
 
+    /** No rows if {@code :id} doesn't exist; otherwise true if it's an active L0 root (no parent, not idle), false otherwise. */
+    static final String IS_ACTIVE_ROOT_ORG =
+            "SELECT parent_id IS NULL AND NOT idle FROM " + TABLE_NAME + " WHERE id = :id";
+
     /** The chain from {@code id} up to its root (itself first, the L0 last), bounded by {@code maxDepth} hops. */
     static final String CHAIN_UP =
             "WITH RECURSIVE chain(id, parent_id, depth) AS ( " +
@@ -56,6 +60,15 @@ final class OrgHierarchySql {
             "  SELECT o.id, o.parent_id, c.depth + 1 FROM " + TABLE_NAME + " o JOIN chain c ON o.id = c.parent_id " +
             "  WHERE c.depth < :maxDepth " +
             ") SELECT id FROM chain";
+
+    /** Just the L0 root {@code id} belongs to - same walk as {@link #CHAIN_UP}, but returning only the last row instead of the whole chain. */
+    static final String FIND_ROOT_ID =
+            "WITH RECURSIVE chain(id, parent_id, depth) AS ( " +
+            "  SELECT id, parent_id, 1 FROM " + TABLE_NAME + " WHERE id = :id " +
+            "  UNION ALL " +
+            "  SELECT o.id, o.parent_id, c.depth + 1 FROM " + TABLE_NAME + " o JOIN chain c ON o.id = c.parent_id " +
+            "  WHERE c.depth < :maxDepth " +
+            ") SELECT id FROM chain ORDER BY depth DESC LIMIT 1";
 
     /**
      * Every descendant of {@code :orgId} down to {@code :depthLimit} hops (1 = direct children only - the same

@@ -103,7 +103,7 @@ public class Constants {
 
     public static final String ERR_PARENT_NOT_FOUND_IN_TABLE = "Parent %s not found in organisation table";
     public static final String ERR_PARENT_IS_INACTIVE = "Parent %s is inactive";
-    public static final String ERR_PARENT_NOT_MINISTRY_OR_STATE = "Org %s is not a Ministry or State organisation ";
+    public static final String ERR_PARENT_NOT_MINISTRY_OR_STATE = "Parent organisation %s is not mapped in the hierarchy. Please add it under its correct parent";
 
     // POST /unlink
     public static final String ERR_ORGANISATION_HAS_CHILDREN = "Organisation %s has active child organisations in the "
@@ -265,6 +265,7 @@ public class Constants {
     public static final String API_ADMIN_ORG_HIERARCHY_INFO = "api.org.hierarchy.admin.info";
     public static final String ORG_COUNT = "org_count";
     public static final String MAX_DEPTH = "maxDepth";
+    public static final String MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX = "masterOrgHierarchyData:";
 
     private Constants() {
         throw new IllegalStateException("Utility class");

@@ -5,6 +5,8 @@ import com.hierarchyhub.exception.ErrorCode;
 import com.hierarchyhub.exception.ServiceException;
 import com.hierarchyhub.model.OrgHierarchyDto;
 import com.hierarchyhub.model.OrganisationRecord;
+import com.hierarchyhub.repository.OrgHierarchyRepository;
+import org.igot.common.auth.UserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -20,14 +22,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
- * {@link OrgHierarchyValidator} is a pure checker - no repository/Cassandra dependency, no mocking needed here:
- * every test just builds the input data it wants and calls a validator method directly.
+ * {@link OrgHierarchyValidator} is mostly a pure checker; the one exception is {@link OrgHierarchyValidator#checkUserRestriction}
+ * (needs {@link OrgHierarchyRepository#isActiveRootOrg} to resolve the user's own org), so a mock repository is wired in.
  */
 public class OrgHierarchyValidatorTest {
 
-    private final OrgHierarchyValidator validator = new OrgHierarchyValidator();
+    private final OrgHierarchyRepository orgHierarchyRepository = mock(OrgHierarchyRepository.class);
+    private final OrgHierarchyValidator validator = new OrgHierarchyValidator(orgHierarchyRepository);
 
     @BeforeEach
     public void setUp() {
@@ -35,6 +40,60 @@ public class OrgHierarchyValidatorTest {
         ReflectionTestUtils.setField(validator, "missingMinistryPolicy", "BLOCK");
         ReflectionTestUtils.setField(validator, "ministryOrgTypes", Collections.singletonList(16));
         ReflectionTestUtils.setField(validator, "stateOrgTypes", Collections.singletonList(2048));
+        ReflectionTestUtils.setField(validator, "orgScopedRoles", Arrays.asList("STATE_ADMIN", "MDO_LEADER"));
+        ReflectionTestUtils.setField(validator, "noOrgRestrictionRoles", Arrays.asList("SPV_ADMIN"));
+    }
+
+    // ---- checkUserRestriction (the single composed entry point link/move/unlink/bulk-link actually call) ----
+
+    @Test
+    public void checkUserRestrictionAllowsAnUnrestrictedRoleWithoutConsultingTheRepository() {
+        validator.checkUserRestriction(userDetails("SPV_ADMIN", "any-org"));
+
+        org.mockito.Mockito.verifyNoInteractions(orgHierarchyRepository);
+    }
+
+    @Test
+    public void checkUserRestrictionAllowsAnOrgScopedUserWhoseOwnOrgIsAnActiveL0Root() {
+        when(orgHierarchyRepository.isActiveRootOrg("up-state")).thenReturn(true);
+
+        validator.checkUserRestriction(userDetails("STATE_ADMIN", "up-state"));
+    }
+
+    @Test
+    public void checkUserRestrictionRejectsARoleInNeitherListWithForbidden() {
+        // MDO_ADMIN is in org-hierarchy.access.roles (can call these APIs at all) but in neither of the two
+        // new lists, so it is Forbidden outright - never even reaches the repository
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.checkUserRestriction(userDetails("MDO_ADMIN", "any-org")));
+        assertEquals(ErrorCode.FORBIDDEN, ex.errorCode());
+        org.mockito.Mockito.verifyNoInteractions(orgHierarchyRepository);
+    }
+
+    @Test
+    public void checkUserRestrictionRejectsAnOrgScopedUserWhoseOwnOrgIsNotAnActiveL0Root() {
+        when(orgHierarchyRepository.isActiveRootOrg("up-district-1")).thenReturn(false);
+
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.checkUserRestriction(userDetails("STATE_ADMIN", "up-district-1")));
+        assertEquals(ErrorCode.FORBIDDEN, ex.errorCode());
+    }
+
+    @Test
+    public void checkUserRestrictionRejectsAnOrgScopedUserWhoseOwnOrgIsUnresolved() {
+        // null means isActiveRootOrg found no row for the user's own org id at all - still Forbidden, not a 500
+        when(orgHierarchyRepository.isActiveRootOrg("ghost-org")).thenReturn(null);
+
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.checkUserRestriction(userDetails("STATE_ADMIN", "ghost-org")));
+        assertEquals(ErrorCode.FORBIDDEN, ex.errorCode());
+    }
+
+    private static UserDetails userDetails(String role, String orgId) {
+        UserDetails userDetails = new UserDetails();
+        userDetails.setUserRoles(List.of(role));
+        userDetails.setOrg(orgId);
+        return userDetails;
     }
 
     // ---- validateDistinctEntities (shared by /link and /move) ----
@@ -248,6 +307,50 @@ public class OrgHierarchyValidatorTest {
         } catch (ServiceException e) {
             assertEquals(ErrorCode.INVALID_REQUEST, e.errorCode());
         }
+    }
+
+    // ---- requireChildLevelWithinMax / requireMoveWithinMaxLevel (L10 hierarchy depth ceiling) ----
+
+    @Test
+    public void requireChildLevelWithinMaxAcceptsAParentWellWithinTheCeiling() {
+        validator.requireChildLevelWithinMax("parent-1", 4);
+    }
+
+    @Test
+    public void requireChildLevelWithinMaxAcceptsAParentExactlyOneBelowTheCeiling() {
+        validator.requireChildLevelWithinMax("parent-1", 9); // child lands at L10 - still allowed
+    }
+
+    @Test
+    public void requireChildLevelWithinMaxRefusesAParentAlreadyAtTheCeiling() {
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireChildLevelWithinMax("parent-1", 10)); // child would land at L11
+        assertEquals(ErrorCode.INVALID_REQUEST, ex.errorCode());
+    }
+
+    @Test
+    public void requireMoveWithinMaxLevelAcceptsALeafMoveWellWithinTheCeiling() {
+        validator.requireMoveWithinMaxLevel("org-1", 5, null);
+    }
+
+    @Test
+    public void requireMoveWithinMaxLevelRefusesWhenTheMovedOrgItselfWouldExceedTheCeiling() {
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireMoveWithinMaxLevel("org-1", 11, null));
+        assertEquals(ErrorCode.INVALID_REQUEST, ex.errorCode());
+    }
+
+    @Test
+    public void requireMoveWithinMaxLevelRefusesWhenTheMovedSubtreeWouldExceedTheCeilingEvenIfTheOrgItselfFits() {
+        // org-1 lands at L9 (fits), but it still has a 4-level-deep subtree beneath it -> deepest descendant at L13
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireMoveWithinMaxLevel("org-1", 9, 4));
+        assertEquals(ErrorCode.INVALID_REQUEST, ex.errorCode());
+    }
+
+    @Test
+    public void requireMoveWithinMaxLevelAcceptsASubtreeThatJustFitsAtTheCeiling() {
+        validator.requireMoveWithinMaxLevel("org-1", 6, 4); // deepest descendant lands exactly at L10
     }
 
     // ---- validateCyclePrevention ----

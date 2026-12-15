@@ -34,7 +34,6 @@ import java.util.regex.Pattern;
 public final class ExcelUtils {
 
     private static final Pattern ANGLE_BRACKET_ID = Pattern.compile("<([^<>]+)>\\s*$");
-    private static final int DATA_ROWS_RESERVED = Constants.BULK_LINK_MASTER_DATA_MAX_ROWS;
 
     private ExcelUtils() {
     }
@@ -134,12 +133,11 @@ public final class ExcelUtils {
         return matcher.find() ? matcher.group(1).trim() : cellValue.trim();
     }
 
-    /** An empty {@code referenceSheet} (header row only) plus a prefilled {@code masterData} dropdown sheet. */
-    public static byte[] buildSampleWorkbook(List<OrgDataRecord> masterData) {
+    public static byte[] buildSampleWorkbook(List<OrgDataRecord> masterData, int maxUploadRows) {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             XSSFSheet referenceSheet = workbook.createSheet(Constants.BULK_LINK_SHEET_NAME);
             writeReferenceHeader(referenceSheet);
-            writeMasterDataSheetAndDropdowns(workbook, referenceSheet, masterData);
+            writeMasterDataSheetAndDropdowns(workbook, referenceSheet, masterData, maxUploadRows);
             return toBytes(workbook);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not build the bulk-link sample workbook", e);
@@ -172,13 +170,14 @@ public final class ExcelUtils {
         header.createCell(1).setCellValue(Constants.BULK_LINK_CHILD_ORGANIZATION_COLUMN);
     }
 
-    private static void writeMasterDataSheetAndDropdowns(XSSFWorkbook workbook, XSSFSheet referenceSheet, List<OrgDataRecord> masterData) {
+    private static void writeMasterDataSheetAndDropdowns(XSSFWorkbook workbook, XSSFSheet referenceSheet,
+                                                          List<OrgDataRecord> masterData, int maxUploadRows) {
         XSSFSheet masterDataSheet = workbook.createSheet(Constants.BULK_LINK_MASTER_DATA_SHEET_NAME);
         Row header = masterDataSheet.createRow(0);
         header.createCell(0).setCellValue(Constants.ORGANIZATION_ID);
         header.createCell(1).setCellValue(Constants.BULK_LINK_ORGANIZATION_NAME_COLUMN);
 
-        int rowCount = Math.min(masterData.size(), DATA_ROWS_RESERVED);
+        int rowCount = masterData.size();
         for (int i = 0; i < rowCount; i++) {
             OrgDataRecord record = masterData.get(i);
             Row row = masterDataSheet.createRow(i + 1);
@@ -194,7 +193,9 @@ public final class ExcelUtils {
         String dropdownRange = Constants.BULK_LINK_MASTER_DATA_SHEET_NAME + "!$B$2:$B$" + (rowCount + 1);
         XSSFDataValidationHelper helper = new XSSFDataValidationHelper(referenceSheet);
         DataValidationConstraint constraint = helper.createFormulaListConstraint(dropdownRange);
-        CellRangeAddressList parentChildCells = new CellRangeAddressList(1, DATA_ROWS_RESERVED, 0, 1);
+        // how many referenceSheet rows a user can fill in for this upload - the bulk-link row limit, unrelated to
+        // how many master-data candidates exist
+        CellRangeAddressList parentChildCells = new CellRangeAddressList(1, maxUploadRows, 0, 1);
         DataValidation validation = helper.createValidation(constraint, parentChildCells);
         validation.setShowErrorBox(true);
         referenceSheet.addValidationData(validation);

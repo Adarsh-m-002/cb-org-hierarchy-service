@@ -202,7 +202,6 @@ public class Constants {
     public static final String BULK_LINK_EXPORT_FILE_NAME_PREFIX = "orgHierarchyExport_";
     public static final String BULK_LINK_MASTER_DATA_SHEET_NAME = "masterData";
     public static final String BULK_LINK_ORGANIZATION_NAME_COLUMN = "organizationName";
-    public static final int BULK_LINK_MASTER_DATA_MAX_ROWS = 1000;
     public static final String XLSX_FILE_EXTENSION = ".xlsx";
     public static final String CONTENT_DISPOSITION_ATTACHMENT_FILENAME_FORMAT = "attachment; filename=\"%s\"";
     public static final String BULK_LINK_UPLOAD_TEMP_FILE_PREFIX = "bulk-link-upload-";

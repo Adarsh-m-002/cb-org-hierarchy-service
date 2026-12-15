@@ -92,7 +92,7 @@ public class BulkLinkFileServiceImpl implements BulkLinkFileService {
     public ResponseEntity<ByteArrayResource> sampleFileResponse(String rootOrgId, String accessToken) {
         authUtils.validateCallerAuthenticationAndFetchUserId(accessToken);
         List<OrgDataRecord> masterData = orgHierarchyService.getMasterData(rootOrgId);
-        byte[] workbook = ExcelUtils.buildSampleWorkbook(masterData);
+        byte[] workbook = ExcelUtils.buildSampleWorkbook(masterData, maxRows);
         return fileResponse(workbook, Constants.BULK_LINK_SAMPLE_FILE_NAME);
     }
 

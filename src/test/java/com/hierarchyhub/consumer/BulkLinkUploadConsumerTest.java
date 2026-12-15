@@ -65,7 +65,7 @@ public class BulkLinkUploadConsumerTest {
     public void successfulJobMarksInProgressThenTerminalSuccessfulWithUploadedResultFile() throws IOException {
         BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
         when(cloudStorageService.download("obj-1")).thenReturn(sheetWithRows("P1", "C1", "C2"));
-        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1")))
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1"), eq("root-1")))
                 .thenReturn(new BatchLinkExecutionResult(List.of("C1", "C2"), List.of()));
 
         consumer.onBulkLinkUploadEvent(toJson(event));
@@ -81,13 +81,13 @@ public class BulkLinkUploadConsumerTest {
         ReflectionTestUtils.setField(consumer, "chunkSize", 1); // forces 2 separate chunk calls for the 2 rows under P1
         BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
         when(cloudStorageService.download("obj-1")).thenReturn(sheetWithRows("P1", "C1", "C2"));
-        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), any(), eq("user-1")))
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), any(), eq("user-1"), eq("root-1")))
                 .thenReturn(new BatchLinkExecutionResult(List.of("C1"), List.of()))
                 .thenReturn(new BatchLinkExecutionResult(List.of("C2"), List.of()));
 
         consumer.onBulkLinkUploadEvent(toJson(event));
 
-        verify(orgHierarchyService, times(2)).linkChildrenUnderParentBatch(eq("P1"), any(), eq("user-1"));
+        verify(orgHierarchyService, times(2)).linkChildrenUnderParentBatch(eq("P1"), any(), eq("user-1"), eq("root-1"));
         verify(bulkUploadCassandraRepository).markTerminalWithResultFile(
                 eq("root-1"), eq("job-1"), eq(Constants.SUCCESSFUL), eq(2), eq(2), eq(0), anyString(), any());
     }
@@ -96,7 +96,7 @@ public class BulkLinkUploadConsumerTest {
     public void partialChunkFailureMarksTheWholeJobFailedWithTheRightCounts() throws IOException {
         BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
         when(cloudStorageService.download("obj-1")).thenReturn(sheetWithRows("P1", "C1", "C2"));
-        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1")))
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1"), eq("root-1")))
                 .thenReturn(new BatchLinkExecutionResult(List.of("C1"), List.of(new OrgLinkErrorDetail("C2", "ERR", "already linked"))));
 
         consumer.onBulkLinkUploadEvent(toJson(event));
@@ -109,7 +109,7 @@ public class BulkLinkUploadConsumerTest {
     public void duplicateChildRowsAreCountedAndAnnotatedAsSkippedNotAsFailures() throws IOException {
         BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
         when(cloudStorageService.download("obj-1")).thenReturn(sheetWithDuplicateRow("P1", "C1", "C1"));
-        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1")), eq("user-1")))
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1")), eq("user-1"), eq("root-1")))
                 .thenReturn(new BatchLinkExecutionResult(List.of("C1"), List.of()));
         ArgumentCaptor<byte[]> resultBytesCaptor = ArgumentCaptor.forClass(byte[].class);
 
@@ -127,13 +127,35 @@ public class BulkLinkUploadConsumerTest {
     public void aChunkThrowingAServiceExceptionFailsJustThatChunksRowsNotTheWholeJob() throws IOException {
         BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
         when(cloudStorageService.download("obj-1")).thenReturn(sheetWithRows("P1", "C1", "C2"));
-        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1")))
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1"), eq("root-1")))
                 .thenThrow(new ServiceException(ErrorCode.DEPENDENCY_FAILURE, "graph unavailable"));
 
         consumer.onBulkLinkUploadEvent(toJson(event));
 
         verify(bulkUploadCassandraRepository).markTerminalWithResultFile(
                 eq("root-1"), eq("job-1"), eq(Constants.STATUS_FAILED), eq(2), eq(0), eq(2), anyString(), any());
+    }
+
+    @Test
+    public void theJobsOwnDeclaredRootIsPassedThroughToLinkChildrenUnderParentBatchForTheRootMismatchCheckThere() throws IOException {
+        // the actual "does P1 belong to root-1" check now lives inside linkChildrenUnderParentBatch itself (reusing
+        // the parent record it already fetches there, with no extra Cassandra round trip) - this test only confirms
+        // the consumer wires the job's own rootOrgId through correctly; ServiceException handling (per-chunk failure)
+        // is already covered by aChunkThrowingAServiceExceptionFailsJustThatChunksRowsNotTheWholeJob above.
+        BulkLinkUploadEvent event = new BulkLinkUploadEvent("root-1", "job-1", "sheet.xlsx", "obj-1", "user-1");
+        when(cloudStorageService.download("obj-1")).thenReturn(sheetWithRows("P1", "C1", "C2"));
+        when(orgHierarchyService.linkChildrenUnderParentBatch(eq("P1"), eq(List.of("C1", "C2")), eq("user-1"), eq("root-1")))
+                .thenThrow(new ServiceException(ErrorCode.MINISTRY_MISMATCH, Constants.ERR_BULK_LINK_WRONG_ROOT));
+        ArgumentCaptor<byte[]> resultBytesCaptor = ArgumentCaptor.forClass(byte[].class);
+
+        consumer.onBulkLinkUploadEvent(toJson(event));
+
+        verify(orgHierarchyService).linkChildrenUnderParentBatch("P1", List.of("C1", "C2"), "user-1", "root-1");
+        verify(bulkUploadCassandraRepository).markTerminalWithResultFile(
+                eq("root-1"), eq("job-1"), eq(Constants.STATUS_FAILED), eq(2), eq(0), eq(2), anyString(), any());
+        // the exception's own message (already plain, non-technical text with no org ids) goes straight into the sheet
+        verify(cloudStorageService).upload(resultBytesCaptor.capture(), anyString());
+        assertEquals(Constants.ERR_BULK_LINK_WRONG_ROOT, errorCellOfFirstDataRow(resultBytesCaptor.getValue()));
     }
 
     @Test
@@ -196,6 +218,16 @@ public class BulkLinkUploadConsumerTest {
             Row header = sheet.getRow(0);
             int statusCol = header.getLastCellNum() - 2; // "Status" then "Error" were appended after the 2 original columns
             return new DataFormatter().formatCellValue(sheet.getRow(2).getCell(statusCol));
+        }
+    }
+
+    /** The first data row's Error cell (sheet row index 1) from an annotated result workbook. */
+    private static String errorCellOfFirstDataRow(byte[] annotatedWorkbook) throws IOException {
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(annotatedWorkbook))) {
+            Sheet sheet = workbook.getSheet("referenceSheet");
+            Row header = sheet.getRow(0);
+            int errorCol = header.getLastCellNum() - 1; // "Status" then "Error" were appended after the 2 original columns
+            return new DataFormatter().formatCellValue(sheet.getRow(1).getCell(errorCol));
         }
     }
 }

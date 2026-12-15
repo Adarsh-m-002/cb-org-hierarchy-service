@@ -160,6 +160,19 @@ public class OrgHierarchyValidator {
         }
     }
 
+    /** Bulk-link only: {@code parentRecord} (already fetched for {@code parentId}'s own validation, re-fetching
+     * nothing new here) must belong to {@code expectedRootOrgId} - the root the upload job itself was started
+     * against - so a file uploaded for one ministry/state can't silently link another one's orgs under it. */
+    public void requireParentBelongsToRoot(String parentId, OrganisationRecord parentRecord, String expectedRootOrgId) {
+        String actualRootId = hierarchyRootIdOf(parentRecord);
+        if (actualRootId == null) {
+            throw new ServiceException(ErrorCode.MINISTRY_MISMATCH, Constants.ERR_BULK_LINK_PARENT_ROOT_UNRESOLVED);
+        }
+        if (!actualRootId.equals(expectedRootOrgId)) {
+            throw new ServiceException(ErrorCode.MINISTRY_MISMATCH, Constants.ERR_BULK_LINK_WRONG_ROOT);
+        }
+    }
+
     public void requireMoveWithinMaxLevel(String orgId, int newOrgLevel, Integer movedSubtreeDepth) {
         int deepestLevel = newOrgLevel + (movedSubtreeDepth == null ? 0 : movedSubtreeDepth);
         if (deepestLevel > Constants.MAX_ALLOWED_LEVEL) {

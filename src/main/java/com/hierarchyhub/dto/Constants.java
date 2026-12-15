@@ -100,6 +100,14 @@ public class Constants {
     public static final String ERR_DYNAMIC_MINISTRY_MISMATCH = "Org %s belongs to %s %s but parent %s belongs to %s %s";
     public static final String ERR_ALREADY_HAS_PARENT = "Org %s is already under %s; use /move";
     public static final String ERR_CYCLE_DETECTED = "Org %s cannot be placed under %s: that is one of its own descendants";
+    // plain, non-technical text (no org ids) - this is what the bulk-link result sheet's Error column shows directly;
+    // the raw parentOrgId/rootOrgId are still captured separately in the consumer's own log line around this exception
+    public static final String ERR_BULK_LINK_WRONG_ROOT =
+            "Parent organisation belongs to a different ministry/state than the uploaded root";
+    public static final String ERR_BULK_LINK_PARENT_ROOT_UNRESOLVED =
+            "Parent organisation has no ministry/state assigned in the organisation master; cannot verify it belongs to the uploaded root";
+    public static final String ERR_BULK_LINK_ROOT_ORG_NOT_ACTIVE_ROOT =
+            "rootOrgId %s is not an active L0 root in the hierarchy - upload the file against a valid, already-mapped ministry/state";
 
     public static final String ERR_PARENT_NOT_FOUND_IN_TABLE = "Parent %s not found in organisation table";
     public static final String ERR_PARENT_IS_INACTIVE = "Parent %s is inactive";

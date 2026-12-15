@@ -189,6 +189,10 @@ public class BulkLinkFileServiceImpl implements BulkLinkFileService {
             throw new ServiceException(ErrorCode.INVALID_REQUEST, "rootOrgId is required");
         }
 
+        if (!Boolean.TRUE.equals(orgHierarchyRepository.isActiveRootOrg(rootOrgId))) {
+            throw new ServiceException(ErrorCode.ORG_NOT_FOUND, String.format(Constants.ERR_BULK_LINK_ROOT_ORG_NOT_ACTIVE_ROOT, rootOrgId));
+        }
+
         byte[] fileBytes = bytesOf(file);
         ParsedBulkLinkSheet parsedSheet = ExcelUtils.read(new ByteArrayInputStream(fileBytes));
         int totalRows = parsedSheet.rows().size() + parsedSheet.rowFailures().size() + parsedSheet.duplicateChildRows().size();

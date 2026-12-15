@@ -134,7 +134,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
         log.info("Starting linkOrgToHierarchy: parentOrgId={}, requestedChildCount={}", parentOrgId, childOrganisationIds.size());
 
-        BatchLinkExecutionResult executionResult = linkChildrenUnderParentBatch(parentOrgId, childOrganisationIds, userId);
+        BatchLinkExecutionResult executionResult = linkChildrenUnderParentBatch(parentOrgId, childOrganisationIds, userId, null);
 
         return buildLinkApiResponse(childOrganisationIds.size(),
                 executionResult.getSucceededChildOrganisationIds().size(), executionResult.getFailureErrors());
@@ -148,7 +148,8 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     @Override
     @Transactional(OrgHierarchyTransactionConfig.ORG_HIERARCHY_TX_MANAGER)
-    public BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds, String userId) {
+    public BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds,
+            String userId, String expectedRootOrgId) {
         if (CollectionUtils.isEmpty(childOrganisationIds)) {
             return new BatchLinkExecutionResult(Collections.emptyList(), Collections.emptyList());
         }
@@ -158,6 +159,9 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         orgHierarchyRepository.lockRows(rowsToLock);
 
         OrganisationRecord parentOrganisationRecord = validateParentAndCreateHierarchyIfNeeded(parentOrgId, userId);
+        if (expectedRootOrgId != null) {
+            orgHierarchyValidator.requireParentBelongsToRoot(parentOrgId, parentOrganisationRecord, expectedRootOrgId);
+        }
         int parentLevel = Math.max(Constants.ROOT_LEVEL_ZERO, orgHierarchyRepository.chainUp(parentOrgId).size() - 1);
         orgHierarchyValidator.requireChildLevelWithinMax(parentOrgId, parentLevel);
 

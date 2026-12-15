@@ -134,7 +134,9 @@ public class BulkLinkUploadConsumer {
         }
 
         try {
-            BatchLinkExecutionResult executionResult = orgHierarchyService.linkChildrenUnderParentBatch(parentOrgId, childOrganisationIds, event.getCreatedBy());
+
+            BatchLinkExecutionResult executionResult = orgHierarchyService.linkChildrenUnderParentBatch(
+                    parentOrgId, childOrganisationIds, event.getCreatedBy(), event.getRootOrgId());
             for (String succeededChildId : executionResult.getSucceededChildOrganisationIds()) {
                 statusByRowNumber.put(rowNumberByChildId.get(succeededChildId), Constants.ROW_STATUS_SUCCESS);
             }
@@ -145,7 +147,7 @@ public class BulkLinkUploadConsumer {
             }
             return new int[] {executionResult.getSucceededChildOrganisationIds().size(), executionResult.getFailureErrors().size()};
         } catch (ServiceException e) {
-            log.warn("bulkLink consumer: chunk failed for parentOrgId={}: {}", parentOrgId, e.getMessage());
+            log.warn("bulkLink consumer: chunk failed for parentOrgId={}, rootOrgId={}: {}", parentOrgId, event.getRootOrgId(), e.getMessage());
             return markChunkFailed(chunk, statusByRowNumber, errorByRowNumber, e.getMessage());
         } catch (Exception e) {
             log.error("bulkLink consumer: chunk unexpected error for parentOrgId={}: {}", parentOrgId, e.getMessage(), e);

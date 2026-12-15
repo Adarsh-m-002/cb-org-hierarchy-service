@@ -15,6 +15,7 @@ import com.hierarchyhub.dto.OrgHierarchyInfoRequest;
 import com.hierarchyhub.dto.OrgHierarchySearchFilter;
 import com.hierarchyhub.dto.OrgHierarchySearchRequest;
 import com.hierarchyhub.dto.OrgTreeNode;
+import com.hierarchyhub.dto.ReadChildrenRequestBody;
 import com.hierarchyhub.dto.UnlinkOrgRequestBody;
 import com.hierarchyhub.dto.UnmappedOrgsFilter;
 import com.hierarchyhub.dto.UnmappedOrgsRequest;
@@ -604,6 +605,62 @@ public class OrgHierarchyServiceImplTest {
         ApiResponse response = service.readOrgChildren("org-a", null, "token");
 
         assertEquals(47, response.get("totalChildCount"));
+    }
+
+    @Test
+    public void readOrgChildrenWithAQueryButNoExplicitOptInStaysScopedToDirectChildrenOnly() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(1), eq("child"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+
+        service.readOrgChildren("org-a", readChildrenRequest("child", null), "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(1), eq("child"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    @Test
+    public void readOrgChildrenWithAQueryAndExplicitSearchEntireSubtreeReachesTheWholeSubtree() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(10), eq("grandchild"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+
+        service.readOrgChildren("org-a", readChildrenRequest("grandchild", true), "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(10), eq("grandchild"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    @Test
+    public void readOrgChildrenWithAnExplicitDepthWinsOverSearchEntireSubtreeEitherWay() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(2), eq("child"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+        ReadChildrenRequestBody body = readChildrenRequestBody("child", true);
+        body.setDepth(2);
+        ApiRequest<ReadChildrenRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        service.readOrgChildren("org-a", request, "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(2), eq("child"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    private static ApiRequest<ReadChildrenRequestBody> readChildrenRequest(String query, Boolean searchEntireSubtree) {
+        ApiRequest<ReadChildrenRequestBody> request = new ApiRequest<>();
+        request.setRequest(readChildrenRequestBody(query, searchEntireSubtree));
+        return request;
+    }
+
+    private static ReadChildrenRequestBody readChildrenRequestBody(String query, Boolean searchEntireSubtree) {
+        ReadChildrenRequestBody body = new ReadChildrenRequestBody();
+        body.setQuery(query);
+        body.setSearchEntireSubtree(searchEntireSubtree);
+        return body;
     }
 
     // ------------------------------------------------------------------ readOrgHierarchy (/complete caching)

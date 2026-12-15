@@ -28,6 +28,8 @@ public class ReadChildrenRequestBody {
 
     private String query;
 
+    private Boolean searchEntireSubtree;
+
     /** Whether to include the level blueprint array (and {@code maxCreatedLevel}/{@code maxAllowedLevel}) in the response; defaults to false. */
     private Boolean levelRequired;
 
@@ -41,5 +43,9 @@ public class ReadChildrenRequestBody {
 
     public boolean levelRequiredOrDefault() {
         return Boolean.TRUE.equals(levelRequired);
+    }
+
+    public boolean searchEntireSubtreeOrDefault() {
+        return Boolean.TRUE.equals(searchEntireSubtree);
     }
 }

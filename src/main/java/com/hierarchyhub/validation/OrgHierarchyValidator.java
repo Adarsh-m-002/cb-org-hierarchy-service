@@ -9,6 +9,8 @@ import com.hierarchyhub.model.OrganisationRecord;
 import com.hierarchyhub.repository.OrgHierarchyRepository;
 import com.hierarchyhub.util.AppUtil;
 import org.igot.common.auth.UserDetails;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -21,6 +23,8 @@ import java.util.Set;
 
 @Component
 public class OrgHierarchyValidator {
+
+    private static final Logger log = LoggerFactory.getLogger(OrgHierarchyValidator.class);
 
     @Value("${org-hierarchy.ministry.check-enabled}")
     private boolean ministryCheckEnabled;
@@ -154,9 +158,8 @@ public class OrgHierarchyValidator {
     public void requireChildLevelWithinMax(String parentId, int parentLevel) {
         int childLevel = parentLevel + 1;
         if (childLevel > Constants.MAX_ALLOWED_LEVEL) {
-            throw new ServiceException(ErrorCode.INVALID_REQUEST,
-                    "Cannot add child under " + parentId + ". Maximum allowed hierarchy level is L"
-                            + Constants.MAX_ALLOWED_LEVEL);
+            log.warn("L10 level rejected a new child under parentId={}: would land at L{}", parentId, childLevel);
+            throw new ServiceException(ErrorCode.INVALID_REQUEST, Constants.ERR_CHILD_LEVEL_EXCEEDS_MAX);
         }
     }
 
@@ -176,9 +179,8 @@ public class OrgHierarchyValidator {
     public void requireMoveWithinMaxLevel(String orgId, int newOrgLevel, Integer movedSubtreeDepth) {
         int deepestLevel = newOrgLevel + (movedSubtreeDepth == null ? 0 : movedSubtreeDepth);
         if (deepestLevel > Constants.MAX_ALLOWED_LEVEL) {
-            throw new ServiceException(ErrorCode.INVALID_REQUEST,
-                    "Cannot move " + orgId + ". Its hierarchy would exceed the maximum allowed level L"
-                            + Constants.MAX_ALLOWED_LEVEL);
+            log.warn("L10 level rejected moving orgId={}: would land at L{}", orgId, deepestLevel);
+            throw new ServiceException(ErrorCode.INVALID_REQUEST, Constants.ERR_MOVE_LEVEL_EXCEEDS_MAX);
         }
     }
 

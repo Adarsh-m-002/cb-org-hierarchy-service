@@ -147,6 +147,11 @@ public class Constants {
     public static final String MSG_LEVELS_UPDATED = "Successfully updated hierarchy level definitions";
     // a fixed business rule (also enforced by org_hierarchy_level's own CHECK constraint), never an environment setting
     public static final int MAX_ALLOWED_LEVEL = 10;
+    // plain text (no org id) for the API response/sheet - the raw orgId is logged separately where these are thrown
+    public static final String ERR_CHILD_LEVEL_EXCEEDS_MAX =
+            "Cannot add a child here: maximum allowed hierarchy level is L" + MAX_ALLOWED_LEVEL;
+    public static final String ERR_MOVE_LEVEL_EXCEEDS_MAX =
+            "Cannot move this organisation here: its hierarchy would exceed the maximum allowed level L" + MAX_ALLOWED_LEVEL;
 
     // Caps a single /link call's associations list to the same size bulk-link already chunks its own rows at
     // (org-hierarchy.cassandra.fetch-chunk-size) - a larger batch belongs in bulk-link, not one synchronous call.

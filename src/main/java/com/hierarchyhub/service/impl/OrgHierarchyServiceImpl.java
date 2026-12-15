@@ -435,10 +435,11 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         boolean levelRequired = body.levelRequiredOrDefault();
         String query = AppUtil.isBlank(body.getQuery()) ? null : body.getQuery().trim();
         String queryPattern = query == null ? null : AppUtil.likeContainsPattern(query);
-        // explicit depth always wins; otherwise a search reaches the whole subtree (it has to, to find a match
-        // anywhere under orgId), but a plain, filter-less read stays the original "direct children only" default -
-        // so a caller who just passes orgId never gets the whole hierarchy back without asking for it.
-        int depthLimit = body.getDepth() != null ? Math.min(body.getDepth(), maxDepth) : query != null ? maxDepth : 1;
+        // explicit depth always wins; otherwise a query stays scoped to direct children only, same as a plain
+        // listing, unless the caller explicitly opts into searchEntireSubtree - so searching within e.g. an L1
+        // org's direct-children listing never surfaces an L3 descendant that listing has no way to show correctly.
+        int depthLimit = body.getDepth() != null ? Math.min(body.getDepth(), maxDepth)
+                : (query != null && body.searchEntireSubtreeOrDefault()) ? maxDepth : 1;
         // the org's position in the whole hierarchy (an active L0 root, or an unlinked org, is level 0) - not
         // relative to this call's orgId, so calling /read on a deeply-nested org still reports its real, absolute level
         List<String> ancestorChain = orgHierarchyRepository.chainUp(orgId);

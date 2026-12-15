@@ -376,7 +376,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         }
 
         if (rootOrgIdBeforeUnlink != null) {
-            publishAfterCommit(() -> redisCache.delete(masterHierarchyCacheKey(rootOrgIdBeforeUnlink)));
+            publishAfterCommit(() -> evictRootScopedCaches(rootOrgIdBeforeUnlink));
         }
 
         return versionedResponse(Constants.API_UNLINK, new BatchOperationResponse(Constants.MSG_ORG_REMOVED_FROM_HIERARCHY));
@@ -533,8 +533,13 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     private void evictMasterHierarchyCache(String orgId) {
         String rootOrgId = findRootOrgId(orgId);
         if (rootOrgId != null) {
-            publishAfterCommit(() -> redisCache.delete(masterHierarchyCacheKey(rootOrgId)));
+            publishAfterCommit(() -> evictRootScopedCaches(rootOrgId));
         }
+    }
+
+    private void evictRootScopedCaches(String rootOrgId) {
+        redisCache.delete(masterHierarchyCacheKey(rootOrgId));
+        redisCache.delete(Constants.ORG_MASTER_DATA_CACHE_KEY_PREFIX + rootOrgId);
     }
 
     private String findRootOrgId(String orgId) {

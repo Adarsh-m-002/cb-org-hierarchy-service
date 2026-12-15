@@ -761,6 +761,7 @@ public class OrgHierarchyServiceImplTest {
         service.unlinkOrgFromHierarchy(request, "token");
 
         verify(redisCache).delete(Constants.MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX + "root-1");
+        verify(redisCache).delete(Constants.ORG_MASTER_DATA_CACHE_KEY_PREFIX + "root-1");
     }
 
     private static ApiRequest<OrgHierarchyInfoRequest> orgHierarchyInfoRequest(String parentOrgId, String childOrgId,

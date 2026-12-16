@@ -309,6 +309,20 @@ public class OrgHierarchyValidatorTest {
         }
     }
 
+    @Test
+    void requireParentCurrentlyLinkedAcceptsAGenuinelyLinkedRow() {
+        OrgHierarchyDto linkedRow = new OrgHierarchyDto("parent-1", "Name", "root-1", false, 0);
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> validator.requireParentCurrentlyLinked("parent-1", linkedRow));
+    }
+
+    @Test
+    void requireParentCurrentlyLinkedRefusesAnIdleOrphanedRow() {
+        OrgHierarchyDto orphanedRow = new OrgHierarchyDto("parent-1", "Name", null, true, 0);
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireParentCurrentlyLinked("parent-1", orphanedRow));
+        assertEquals(ErrorCode.NOT_LINKED, ex.errorCode());
+    }
+
     // ---- requireChildLevelWithinMax / requireMoveWithinMaxLevel (L10 hierarchy depth ceiling) ----
 
     @Test

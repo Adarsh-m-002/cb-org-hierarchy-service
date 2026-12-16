@@ -13,8 +13,8 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 public class RedisConfig {
 
     @Bean
-    public RedisConnectionFactory redisConnectionFactory(@Value("${spring.data.redis.host}") String host,
-                                                           @Value("${spring.data.redis.port}") int port) {
+    public RedisConnectionFactory redisConnectionFactory(@Value("${org.hierarchy.redis.host}") String host,
+                                                           @Value("${org.hierarchy.redis.port}") int port) {
         return new LettuceConnectionFactory(new RedisStandaloneConfiguration(host, port));
     }
 }

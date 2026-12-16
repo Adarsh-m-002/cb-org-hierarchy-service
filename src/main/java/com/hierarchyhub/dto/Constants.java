@@ -100,6 +100,14 @@ public class Constants {
     public static final String ERR_DYNAMIC_MINISTRY_MISMATCH = "Org %s belongs to %s %s but parent %s belongs to %s %s";
     public static final String ERR_ALREADY_HAS_PARENT = "Org %s is already under %s; use /move";
     public static final String ERR_CYCLE_DETECTED = "Org %s cannot be placed under %s: that is one of its own descendants";
+    // plain, non-technical text (no org ids) - this is what the bulk-link result sheet's Error column shows directly;
+    // the raw parentOrgId/rootOrgId are still captured separately in the consumer's own log line around this exception
+    public static final String ERR_BULK_LINK_WRONG_ROOT =
+            "Parent organisation belongs to a different ministry/state than the uploaded root";
+    public static final String ERR_BULK_LINK_PARENT_ROOT_UNRESOLVED =
+            "Parent organisation has no ministry/state assigned in the organisation master; cannot verify it belongs to the uploaded root";
+    public static final String ERR_BULK_LINK_ROOT_ORG_NOT_ACTIVE_ROOT =
+            "rootOrgId %s is not an active L0 root in the hierarchy - upload the file against a valid, already-mapped ministry/state";
 
     public static final String ERR_PARENT_NOT_FOUND_IN_TABLE = "Parent %s not found in organisation table";
     public static final String ERR_PARENT_IS_INACTIVE = "Parent %s is inactive";
@@ -139,6 +147,11 @@ public class Constants {
     public static final String MSG_LEVELS_UPDATED = "Successfully updated hierarchy level definitions";
     // a fixed business rule (also enforced by org_hierarchy_level's own CHECK constraint), never an environment setting
     public static final int MAX_ALLOWED_LEVEL = 10;
+    // plain text (no org id) for the API response/sheet - the raw orgId is logged separately where these are thrown
+    public static final String ERR_CHILD_LEVEL_EXCEEDS_MAX =
+            "Cannot add a child here: maximum allowed hierarchy level is L" + MAX_ALLOWED_LEVEL;
+    public static final String ERR_MOVE_LEVEL_EXCEEDS_MAX =
+            "Cannot move this organisation here: its hierarchy would exceed the maximum allowed level L" + MAX_ALLOWED_LEVEL;
 
     // Caps a single /link call's associations list to the same size bulk-link already chunks its own rows at
     // (org-hierarchy.cassandra.fetch-chunk-size) - a larger batch belongs in bulk-link, not one synchronous call.
@@ -202,7 +215,6 @@ public class Constants {
     public static final String BULK_LINK_EXPORT_FILE_NAME_PREFIX = "orgHierarchyExport_";
     public static final String BULK_LINK_MASTER_DATA_SHEET_NAME = "masterData";
     public static final String BULK_LINK_ORGANIZATION_NAME_COLUMN = "organizationName";
-    public static final int BULK_LINK_MASTER_DATA_MAX_ROWS = 1000;
     public static final String XLSX_FILE_EXTENSION = ".xlsx";
     public static final String CONTENT_DISPOSITION_ATTACHMENT_FILENAME_FORMAT = "attachment; filename=\"%s\"";
     public static final String BULK_LINK_UPLOAD_TEMP_FILE_PREFIX = "bulk-link-upload-";
@@ -230,7 +242,7 @@ public class Constants {
     public static final String ORG_NAME = "orgName";
     public static final String MINISTRY_OR_STATE_ID = "ministryOrStateId";
     public static final String ORG_INDEX_ELASTICSEARCH_CLIENT_BEAN = "orgIndexElasticsearchClient";
-    public static final String ORG_MASTER_DATA_CACHE_KEY_PREFIX = "org-master-data:";
+    public static final String ORG_MASTER_DATA_CACHE_KEY_PREFIX = "org-hierarchy-upload-data:";
     public static final String HIERARCHY_LEVELS_CACHE_KEY_PREFIX = "org-hierarchy-levels:";
     public static final String SCROLL_ID = "_scroll_id";
     public static final String SCROLL_ID_PARAM = "scroll_id";

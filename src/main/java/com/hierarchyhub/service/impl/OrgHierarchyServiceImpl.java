@@ -134,7 +134,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
         log.info("Starting linkOrgToHierarchy: parentOrgId={}, requestedChildCount={}", parentOrgId, childOrganisationIds.size());
 
-        BatchLinkExecutionResult executionResult = linkChildrenUnderParentBatch(parentOrgId, childOrganisationIds, userId);
+        BatchLinkExecutionResult executionResult = linkChildrenUnderParentBatch(parentOrgId, childOrganisationIds, userId, null);
 
         return buildLinkApiResponse(childOrganisationIds.size(),
                 executionResult.getSucceededChildOrganisationIds().size(), executionResult.getFailureErrors());
@@ -148,7 +148,8 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     @Override
     @Transactional(OrgHierarchyTransactionConfig.ORG_HIERARCHY_TX_MANAGER)
-    public BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds, String userId) {
+    public BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds,
+            String userId, String expectedRootOrgId) {
         if (CollectionUtils.isEmpty(childOrganisationIds)) {
             return new BatchLinkExecutionResult(Collections.emptyList(), Collections.emptyList());
         }
@@ -158,6 +159,9 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         orgHierarchyRepository.lockRows(rowsToLock);
 
         OrganisationRecord parentOrganisationRecord = validateParentAndCreateHierarchyIfNeeded(parentOrgId, userId);
+        if (expectedRootOrgId != null) {
+            orgHierarchyValidator.requireParentBelongsToRoot(parentOrgId, parentOrganisationRecord, expectedRootOrgId);
+        }
         int parentLevel = Math.max(Constants.ROOT_LEVEL_ZERO, orgHierarchyRepository.chainUp(parentOrgId).size() - 1);
         orgHierarchyValidator.requireChildLevelWithinMax(parentOrgId, parentLevel);
 
@@ -376,7 +380,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         }
 
         if (rootOrgIdBeforeUnlink != null) {
-            publishAfterCommit(() -> redisCache.delete(masterHierarchyCacheKey(rootOrgIdBeforeUnlink)));
+            publishAfterCommit(() -> evictRootScopedCaches(rootOrgIdBeforeUnlink));
         }
 
         return versionedResponse(Constants.API_UNLINK, new BatchOperationResponse(Constants.MSG_ORG_REMOVED_FROM_HIERARCHY));
@@ -431,10 +435,11 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         boolean levelRequired = body.levelRequiredOrDefault();
         String query = AppUtil.isBlank(body.getQuery()) ? null : body.getQuery().trim();
         String queryPattern = query == null ? null : AppUtil.likeContainsPattern(query);
-        // explicit depth always wins; otherwise a search reaches the whole subtree (it has to, to find a match
-        // anywhere under orgId), but a plain, filter-less read stays the original "direct children only" default -
-        // so a caller who just passes orgId never gets the whole hierarchy back without asking for it.
-        int depthLimit = body.getDepth() != null ? Math.min(body.getDepth(), maxDepth) : query != null ? maxDepth : 1;
+        // explicit depth always wins; otherwise a query stays scoped to direct children only, same as a plain
+        // listing, unless the caller explicitly opts into searchEntireSubtree - so searching within e.g. an L1
+        // org's direct-children listing never surfaces an L3 descendant that listing has no way to show correctly.
+        int depthLimit = body.getDepth() != null ? Math.min(body.getDepth(), maxDepth)
+                : (query != null && body.searchEntireSubtreeOrDefault()) ? maxDepth : 1;
         // the org's position in the whole hierarchy (an active L0 root, or an unlinked org, is level 0) - not
         // relative to this call's orgId, so calling /read on a deeply-nested org still reports its real, absolute level
         List<String> ancestorChain = orgHierarchyRepository.chainUp(orgId);
@@ -533,8 +538,13 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     private void evictMasterHierarchyCache(String orgId) {
         String rootOrgId = findRootOrgId(orgId);
         if (rootOrgId != null) {
-            publishAfterCommit(() -> redisCache.delete(masterHierarchyCacheKey(rootOrgId)));
+            publishAfterCommit(() -> evictRootScopedCaches(rootOrgId));
         }
+    }
+
+    private void evictRootScopedCaches(String rootOrgId) {
+        redisCache.delete(masterHierarchyCacheKey(rootOrgId));
+        redisCache.delete(Constants.ORG_MASTER_DATA_CACHE_KEY_PREFIX + rootOrgId);
     }
 
     private String findRootOrgId(String orgId) {

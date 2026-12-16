@@ -76,6 +76,8 @@ public class BulkLinkFileServiceImplTest {
         when(authUtils.validateUserAndFetchUserDetails(anyString()))
                 .thenReturn(userDetails("user-1", "own-org", "SPV_ADMIN"));
         when(cloudStorageService.newObjectKey(anyString())).thenAnswer(invocation -> "key_" + invocation.getArgument(0));
+        // every existing test's rootOrgId ("root-1") is already an active L0 root unless a test says otherwise
+        when(orgHierarchyRepository.isActiveRootOrg(anyString())).thenReturn(true);
     }
 
     @Test
@@ -156,6 +158,26 @@ public class BulkLinkFileServiceImplTest {
         MockMultipartFile file = new MockMultipartFile("file", "sheet.xlsx", null, sheetWithRows(1));
 
         assertThrows(ServiceException.class, () -> service.initiate(file, " ", "token"));
+    }
+
+    @Test
+    public void initiateRejectsARootOrgIdThatIsNotAnActiveL0RootInTheHierarchy() throws IOException {
+        when(orgHierarchyRepository.isActiveRootOrg("not-a-root")).thenReturn(false);
+        MockMultipartFile file = new MockMultipartFile("file", "sheet.xlsx", null, sheetWithRows(1));
+
+        assertThrows(ServiceException.class, () -> service.initiate(file, "not-a-root", "token"));
+        verify(cloudStorageService, never()).upload(any(), anyString());
+        verify(kafkaProducer, never()).pushWithKey(anyString(), any(), anyString());
+    }
+
+    @Test
+    public void initiateRejectsARootOrgIdThatIsNotInTheHierarchyAtAll() throws IOException {
+        when(orgHierarchyRepository.isActiveRootOrg("unknown")).thenReturn(null);
+        MockMultipartFile file = new MockMultipartFile("file", "sheet.xlsx", null, sheetWithRows(1));
+
+        assertThrows(ServiceException.class, () -> service.initiate(file, "unknown", "token"));
+        verify(cloudStorageService, never()).upload(any(), anyString());
+        verify(kafkaProducer, never()).pushWithKey(anyString(), any(), anyString());
     }
 
     @Test

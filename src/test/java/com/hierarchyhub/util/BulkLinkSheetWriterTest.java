@@ -6,10 +6,13 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +24,7 @@ public class BulkLinkSheetWriterTest {
     @Test
     public void sampleWorkbookHasHeaderAndMasterDataDropdownSource() throws IOException {
         byte[] workbook = ExcelUtils.buildSampleWorkbook(
-                List.of(new OrgDataRecord("C1", "Org A"), new OrgDataRecord("C2", "Org B")));
+                List.of(new OrgDataRecord("C1", "Org A"), new OrgDataRecord("C2", "Org B")), 5000);
 
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(workbook))) {
             Sheet referenceSheet = wb.getSheet("referenceSheet");
@@ -34,6 +37,33 @@ public class BulkLinkSheetWriterTest {
             assertEquals("organizationName", cell(masterDataSheet, 0, 1));
             assertEquals("C1", cell(masterDataSheet, 1, 0));
             assertEquals("Org A<C1>", cell(masterDataSheet, 1, 1));
+        }
+    }
+
+    @Test
+    public void sampleWorkbookWritesEveryMasterDataRowRegardlessOfCount() throws IOException {
+        List<OrgDataRecord> masterData = new ArrayList<>();
+        for (int i = 0; i < 10000; i++) {
+            masterData.add(new OrgDataRecord("org-" + i, "Org " + i));
+        }
+
+        byte[] workbook = ExcelUtils.buildSampleWorkbook(masterData, 5000);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(workbook))) {
+            Sheet masterDataSheet = wb.getSheet("masterData");
+            assertEquals(10000, masterDataSheet.getLastRowNum()); // header row + all 10000 data rows
+        }
+    }
+
+    @Test
+    public void sampleWorkbookAppliesTheDropdownOnlyUpToTheBulkUploadRowLimit() throws IOException {
+        byte[] workbook = ExcelUtils.buildSampleWorkbook(List.of(new OrgDataRecord("C1", "Org A")), 42);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(workbook))) {
+            Sheet referenceSheet = wb.getSheet("referenceSheet");
+            CellRangeAddress region = ((XSSFSheet) referenceSheet).getDataValidations().get(0)
+                    .getRegions().getCellRangeAddresses()[0];
+            assertEquals(42, region.getLastRow());
         }
     }
 
@@ -59,7 +89,7 @@ public class BulkLinkSheetWriterTest {
 
     @Test
     public void annotatesResultWorkbookWithStatusAndErrorColumns() throws IOException {
-        byte[] original = ExcelUtils.buildSampleWorkbook(List.of());
+        byte[] original = ExcelUtils.buildSampleWorkbook(List.of(), 5000);
         // add one data row directly, same as an uploaded file would have
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(original))) {
             Row row = wb.getSheet("referenceSheet").createRow(1);

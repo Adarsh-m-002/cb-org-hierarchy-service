@@ -19,7 +19,8 @@ public interface OrgHierarchyService {
 
     ApiResponse linkOrgToHierarchy(ApiRequest<LinkOrgRequestBody> request, String accessToken);
 
-    BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds, String userId);
+    BatchLinkExecutionResult linkChildrenUnderParentBatch(String parentOrgId, List<String> childOrganisationIds,
+            String userId, String expectedRootOrgId);
 
     /** Moves {@code request.orgId} (and its whole branch) to {@code request.newParentId}, which must share its ministry/state. */
     ApiResponse moveOrgInHierarchy(ApiRequest<MoveOrgRequestBody> request, String accessToken);

@@ -92,7 +92,7 @@ public class BulkLinkFileServiceImpl implements BulkLinkFileService {
     public ResponseEntity<ByteArrayResource> sampleFileResponse(String rootOrgId, String accessToken) {
         authUtils.validateCallerAuthenticationAndFetchUserId(accessToken);
         List<OrgDataRecord> masterData = orgHierarchyService.getMasterData(rootOrgId);
-        byte[] workbook = ExcelUtils.buildSampleWorkbook(masterData);
+        byte[] workbook = ExcelUtils.buildSampleWorkbook(masterData, maxRows);
         return fileResponse(workbook, Constants.BULK_LINK_SAMPLE_FILE_NAME);
     }
 
@@ -187,6 +187,10 @@ public class BulkLinkFileServiceImpl implements BulkLinkFileService {
         }
         if (AppUtil.isBlank(rootOrgId)) {
             throw new ServiceException(ErrorCode.INVALID_REQUEST, "rootOrgId is required");
+        }
+
+        if (!Boolean.TRUE.equals(orgHierarchyRepository.isActiveRootOrg(rootOrgId))) {
+            throw new ServiceException(ErrorCode.ORG_NOT_FOUND, String.format(Constants.ERR_BULK_LINK_ROOT_ORG_NOT_ACTIVE_ROOT, rootOrgId));
         }
 
         byte[] fileBytes = bytesOf(file);

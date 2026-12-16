@@ -328,6 +328,35 @@ public class OrgHierarchyValidatorTest {
         assertEquals(ErrorCode.INVALID_REQUEST, ex.errorCode());
     }
 
+    // ---- requireParentBelongsToRoot (bulk-link: parent must belong to the job's own declared root) ----
+
+    @Test
+    public void requireParentBelongsToRootAcceptsAParentWhoseOwnRootMatchesTheExpectedOne() {
+        validator.requireParentBelongsToRoot("parent-1", organisation("parent-1", true, "root-1", 128, "state"), "root-1");
+    }
+
+    @Test
+    public void requireParentBelongsToRootAcceptsAParentThatIsItselfTheExpectedRoot() {
+        // a ministry/state's own id is its root (hierarchyRootIdOf returns org.id() for a root org, see line 111-ish)
+        validator.requireParentBelongsToRoot("root-1", organisation("root-1", true, null, 16, "ministry"), "root-1");
+    }
+
+    @Test
+    public void requireParentBelongsToRootRefusesAParentBelongingToADifferentRoot() {
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireParentBelongsToRoot("parent-1",
+                        organisation("parent-1", true, "root-2", 128, "state"), "root-1"));
+        assertEquals(ErrorCode.MINISTRY_MISMATCH, ex.errorCode());
+    }
+
+    @Test
+    public void requireParentBelongsToRootRefusesAParentWithNoMinistryOrStateAssignedAtAll() {
+        ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(ServiceException.class,
+                () -> validator.requireParentBelongsToRoot("parent-1",
+                        organisation("parent-1", true, null, 128, "state"), "root-1"));
+        assertEquals(ErrorCode.MINISTRY_MISMATCH, ex.errorCode());
+    }
+
     @Test
     public void requireMoveWithinMaxLevelAcceptsALeafMoveWellWithinTheCeiling() {
         validator.requireMoveWithinMaxLevel("org-1", 5, null);

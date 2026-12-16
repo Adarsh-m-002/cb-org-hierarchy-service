@@ -3,6 +3,7 @@ package com.hierarchyhub.service.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.hierarchyhub.config.ExternalServiceProperties;
 import com.hierarchyhub.dto.ApiRequest;
+import com.hierarchyhub.dto.AssociationRef;
 import com.hierarchyhub.dto.Constants;
 import com.hierarchyhub.dto.CompleteHierarchyRequestParams;
 import com.hierarchyhub.dto.HierarchyEvent;
@@ -14,6 +15,7 @@ import com.hierarchyhub.dto.OrgHierarchyInfoRequest;
 import com.hierarchyhub.dto.OrgHierarchySearchFilter;
 import com.hierarchyhub.dto.OrgHierarchySearchRequest;
 import com.hierarchyhub.dto.OrgTreeNode;
+import com.hierarchyhub.dto.ReadChildrenRequestBody;
 import com.hierarchyhub.dto.UnlinkOrgRequestBody;
 import com.hierarchyhub.dto.UnmappedOrgsFilter;
 import com.hierarchyhub.dto.UnmappedOrgsRequest;
@@ -605,6 +607,62 @@ public class OrgHierarchyServiceImplTest {
         assertEquals(47, response.get("totalChildCount"));
     }
 
+    @Test
+    public void readOrgChildrenWithAQueryButNoExplicitOptInStaysScopedToDirectChildrenOnly() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(1), eq("child"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+
+        service.readOrgChildren("org-a", readChildrenRequest("child", null), "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(1), eq("child"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    @Test
+    public void readOrgChildrenWithAQueryAndExplicitSearchEntireSubtreeReachesTheWholeSubtree() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(10), eq("grandchild"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+
+        service.readOrgChildren("org-a", readChildrenRequest("grandchild", true), "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(10), eq("grandchild"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    @Test
+    public void readOrgChildrenWithAnExplicitDepthWinsOverSearchEntireSubtreeEitherWay() {
+        when(orgHierarchyRepository.findById("org-a")).thenReturn(Optional.of(
+                new OrgHierarchyDto("org-a", "Org A", null, false, 3)));
+        when(orgHierarchyRepository.chainUp("org-a")).thenReturn(List.of("org-a"));
+        when(orgHierarchyRepository.findDescendants(eq("org-a"), eq(2), eq("child"), anyString(), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of());
+        ReadChildrenRequestBody body = readChildrenRequestBody("child", true);
+        body.setDepth(2);
+        ApiRequest<ReadChildrenRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        service.readOrgChildren("org-a", request, "token");
+
+        verify(orgHierarchyRepository).findDescendants(eq("org-a"), eq(2), eq("child"), anyString(), isNull(), isNull(), anyInt());
+    }
+
+    private static ApiRequest<ReadChildrenRequestBody> readChildrenRequest(String query, Boolean searchEntireSubtree) {
+        ApiRequest<ReadChildrenRequestBody> request = new ApiRequest<>();
+        request.setRequest(readChildrenRequestBody(query, searchEntireSubtree));
+        return request;
+    }
+
+    private static ReadChildrenRequestBody readChildrenRequestBody(String query, Boolean searchEntireSubtree) {
+        ReadChildrenRequestBody body = new ReadChildrenRequestBody();
+        body.setQuery(query);
+        body.setSearchEntireSubtree(searchEntireSubtree);
+        return body;
+    }
+
     // ------------------------------------------------------------------ readOrgHierarchy (/complete caching)
 
     @Test
@@ -713,7 +771,7 @@ public class OrgHierarchyServiceImplTest {
                 new OrgHierarchyDto("root-1", "Root", null, false, 0)));
         when(orgHierarchyRepository.findRootOrgId("root-1")).thenReturn("root-1");
 
-        service.linkChildrenUnderParentBatch("root-1", List.of(), "user-1");
+        service.linkChildrenUnderParentBatch("root-1", List.of(), "user-1", null);
 
         verify(redisCache, never()).delete(anyString());
     }
@@ -727,7 +785,7 @@ public class OrgHierarchyServiceImplTest {
         when(orgHierarchyRepository.chainUp("root-1")).thenReturn(
                 List.of("root-1", "l8", "l7", "l6", "l5", "l4", "l3", "l2", "l1", "ministry"));
 
-        service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1");
+        service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1", null);
 
         verify(orgHierarchyValidator).requireChildLevelWithinMax("root-1", 9);
     }
@@ -741,9 +799,65 @@ public class OrgHierarchyServiceImplTest {
         doThrow(new ServiceException(ErrorCode.INVALID_REQUEST, "would exceed L10"))
                 .when(orgHierarchyValidator).requireChildLevelWithinMax(anyString(), anyInt());
 
-        assertThrows(ServiceException.class, () -> service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1"));
+        assertThrows(ServiceException.class, () -> service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1", null));
 
         verify(orgHierarchyRepository, never()).batchInsertMapped(any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    public void linkChildrenUnderParentBatchSkipsTheRootCheckEntirelyWhenNoExpectedRootIsGiven() {
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(any())).thenReturn(Map.of());
+        when(orgHierarchyRepository.findById("root-1")).thenReturn(Optional.of(
+                new OrgHierarchyDto("root-1", "Root", null, false, 0)));
+        when(orgHierarchyRepository.chainUp("root-1")).thenReturn(List.of("root-1"));
+
+        service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1", null);
+
+        verify(orgHierarchyValidator, never()).requireParentBelongsToRoot(anyString(), any(), anyString());
+    }
+
+    @Test
+    public void linkChildrenUnderParentBatchChecksTheParentAgainstTheExpectedRootWhenOneIsGiven() {
+        OrganisationRecord parentRecord = new OrganisationRecord("root-1", "Root", true, "root-1", 1, "STATE", null);
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(any())).thenReturn(Map.of("root-1", parentRecord));
+        when(orgHierarchyRepository.findById("root-1")).thenReturn(Optional.of(
+                new OrgHierarchyDto("root-1", "Root", null, false, 0)));
+        when(orgHierarchyRepository.chainUp("root-1")).thenReturn(List.of("root-1"));
+
+        service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1", "root-1");
+
+        verify(orgHierarchyValidator).requireParentBelongsToRoot("root-1", parentRecord, "root-1");
+    }
+
+    @Test
+    public void linkChildrenUnderParentBatchAbortsWhenTheParentBelongsToADifferentRoot() {
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(any())).thenReturn(Map.of());
+        when(orgHierarchyRepository.findById("root-1")).thenReturn(Optional.of(
+                new OrgHierarchyDto("root-1", "Root", null, false, 0)));
+        doThrow(new ServiceException(ErrorCode.MINISTRY_MISMATCH, "wrong root"))
+                .when(orgHierarchyValidator).requireParentBelongsToRoot(anyString(), any(), anyString());
+
+        assertThrows(ServiceException.class,
+                () -> service.linkChildrenUnderParentBatch("root-1", List.of("child-1"), "user-1", "some-other-root"));
+
+        verify(orgHierarchyRepository, never()).batchInsertMapped(any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    public void linkOrgToHierarchyNeverChecksTheParentAgainstAnyExpectedRoot() {
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(any())).thenReturn(Map.of());
+        when(orgHierarchyRepository.findById("root-1")).thenReturn(Optional.of(
+                new OrgHierarchyDto("root-1", "Root", null, false, 0)));
+        when(orgHierarchyRepository.chainUp("root-1")).thenReturn(List.of("root-1"));
+        LinkOrgRequestBody body = new LinkOrgRequestBody();
+        body.setParentOrgId("root-1");
+        body.setAssociations(List.of(new AssociationRef("child-1")));
+        ApiRequest<LinkOrgRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        service.linkOrgToHierarchy(request, "token");
+
+        verify(orgHierarchyValidator, never()).requireParentBelongsToRoot(anyString(), any(), anyString());
     }
 
     @Test
@@ -761,6 +875,7 @@ public class OrgHierarchyServiceImplTest {
         service.unlinkOrgFromHierarchy(request, "token");
 
         verify(redisCache).delete(Constants.MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX + "root-1");
+        verify(redisCache).delete(Constants.ORG_MASTER_DATA_CACHE_KEY_PREFIX + "root-1");
     }
 
     private static ApiRequest<OrgHierarchyInfoRequest> orgHierarchyInfoRequest(String parentOrgId, String childOrgId,

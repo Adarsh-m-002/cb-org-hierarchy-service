@@ -112,6 +112,8 @@ public class Constants {
     public static final String ERR_PARENT_NOT_FOUND_IN_TABLE = "Parent %s not found in organisation table";
     public static final String ERR_PARENT_IS_INACTIVE = "Parent %s is inactive";
     public static final String ERR_PARENT_NOT_MINISTRY_OR_STATE = "Parent organisation %s is not mapped in the hierarchy. Please add it under its correct parent";
+    public static final String ERR_PARENT_NOT_LINKED_IN_HIERARCHY =
+            "Parent organisation is not currently linked in the hierarchy; add it before adding children under it";
 
     // POST /unlink
     public static final String ERR_ORGANISATION_HAS_CHILDREN = "Organisation %s has active child organisations in the "
@@ -119,6 +121,7 @@ public class Constants {
 
     // POST /move
     public static final String ERR_NEW_PARENT_NOT_IN_HIERARCHY = "Parent %s is not in the hierarchy";
+    public static final String ERR_NEW_PARENT_NOT_LINKED = "Parent %s is not currently linked in the hierarchy; readd it before moving an org under it";
     public static final String MSG_ALREADY_LINKED_UNDER_PARENT = "Organisation is already linked under this parent";
 
     // Kafka hierarchy-mutation event streaming (org-hierarchy-edges topic): event types and system-actor labels

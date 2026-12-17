@@ -74,6 +74,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
@@ -204,7 +205,8 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     private OrganisationRecord validateParentAndCreateHierarchyIfNeeded(String parentId, String userId) {
         OrganisationRecord parentRecord = cassandraUtils.fetchBatchOrganisationsFromTable(Collections.singletonList(parentId)).get(parentId);
         orgHierarchyValidator.requireActiveParentOrganisation(parentId, parentRecord);
-        if (!orgHierarchyRepository.findById(parentId).isPresent()) {
+        Optional<OrgHierarchyDto> existingParentRow = orgHierarchyRepository.findById(parentId);
+        if (!existingParentRow.isPresent()) {
             orgHierarchyValidator.requireMinistryOrStateRoot(parentId, parentRecord);
             orgHierarchyRepository.createRoot(parentId, nameOrId(parentRecord), userId);
             orgHierarchyLevelService.ensureDefaultLevelsProvisioned(parentId, userId);
@@ -212,9 +214,12 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             // parentPathId="" / hierarchyLevel=LevelZero would never reach the org-update API at all.
             HierarchyEvent rootCreatedEvent = createLinkEvent(parentId, null, nameOrId(parentRecord), userId);
             publishAfterCommit(() -> hierarchyEventPublisher.publishAsync(rootCreatedEvent));
-        } else if (orgHierarchyValidator.isMinistryOrStateRoot(parentRecord)) {
-            // safe idempotency: a root created before the levels engine shipped may not have any rows yet
-            orgHierarchyLevelService.ensureDefaultLevelsProvisioned(parentId, userId);
+        } else {
+            orgHierarchyValidator.requireParentCurrentlyLinked(parentId, existingParentRow.get());
+            if (orgHierarchyValidator.isMinistryOrStateRoot(parentRecord)) {
+                // safe idempotency: a root created before the levels engine shipped may not have any rows yet
+                orgHierarchyLevelService.ensureDefaultLevelsProvisioned(parentId, userId);
+            }
         }
         return parentRecord;
     }
@@ -315,8 +320,12 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
         orgHierarchyRepository.lockRows(sorted(orgId, oldParentIdBeforeLock, newParentId));
 
         OrgHierarchyDto lockedOrgHierarchyDto = requireUnchangedParent(orgId, oldParentIdBeforeLock);
-        orgHierarchyValidator.requireExisting(orgHierarchyRepository.findById(newParentId).isPresent(),
-                String.format(Constants.ERR_NEW_PARENT_NOT_IN_HIERARCHY, newParentId));
+        OrgHierarchyDto newParentRow = orgHierarchyRepository.findById(newParentId).orElseThrow(() ->
+                new ServiceException(ErrorCode.ORG_NOT_FOUND, String.format(Constants.ERR_NEW_PARENT_NOT_IN_HIERARCHY, newParentId)));
+        if (newParentRow.idle()) {
+            log.warn("moveOrgInHierarchy rejected: newParentId={} is idle (unlinked, never relinked)", newParentId);
+            throw new ServiceException(ErrorCode.NOT_LINKED, String.format(Constants.ERR_NEW_PARENT_NOT_LINKED, newParentId));
+        }
 
         if (orgHierarchyValidator.isAlreadyLinkedTo(lockedOrgHierarchyDto, newParentId)) {
             log.info("moveOrgInHierarchy idempotent no-op: orgId={} is already under newParentId={}", orgId, newParentId);

@@ -133,6 +133,25 @@ public class OrgHierarchyServiceImplTest {
         verify(hierarchyEventPublisher, never()).publishAsync(any());
     }
 
+    @Test
+    void linkOrgToHierarchyRejectsAParentRowThatAlreadyExistsButIsIdleOrphanedByAnEarlierUnlink() {
+        OrganisationRecord parentRecord = new OrganisationRecord("root-1", "Ministry One", true, "root-1", 16, "Ministry", null);
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(List.of("root-1"))).thenReturn(Map.of("root-1", parentRecord));
+        OrgHierarchyDto orphanedRow = new OrgHierarchyDto("root-1", "Ministry One", null, true, 0);
+        when(orgHierarchyRepository.findById("root-1")).thenReturn(Optional.of(orphanedRow));
+        doThrow(new ServiceException(ErrorCode.NOT_LINKED, "not linked"))
+                .when(orgHierarchyValidator).requireParentCurrentlyLinked("root-1", orphanedRow);
+        LinkOrgRequestBody body = new LinkOrgRequestBody();
+        body.setParentOrgId("root-1");
+        body.setAssociations(List.of());
+        ApiRequest<LinkOrgRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        assertThrows(ServiceException.class, () -> service.linkOrgToHierarchy(request, "token"));
+        verify(orgHierarchyRepository, never()).createRoot(any(), any(), any());
+        verify(hierarchyEventPublisher, never()).publishAsync(any());
+    }
+
     // ------------------------------------------------------------------ moveOrgInHierarchy
 
     @Test
@@ -224,6 +243,48 @@ public class OrgHierarchyServiceImplTest {
 
         assertThrows(ServiceException.class, () -> service.moveOrgInHierarchy(request, "token"));
 
+        verify(orgHierarchyRepository, never()).setParent(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void moveOrgInHierarchyRejectsAnIdleOrphanedNewParentEvenThoughItsRowStillExists() {
+        OrganisationRecord orgRecord = new OrganisationRecord("org-x", "SIFPSA", true, "root-1", 18, "Directorate", "ministry");
+        OrganisationRecord newParentRecord = new OrganisationRecord("new-parent", "DG Medical", true, "root-1", 18, "Directorate", "ministry");
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(List.of("org-x", "new-parent")))
+                .thenReturn(Map.of("org-x", orgRecord, "new-parent", newParentRecord));
+        when(orgHierarchyRepository.findById("org-x"))
+                .thenReturn(Optional.of(new OrgHierarchyDto("org-x", "SIFPSA", "old-parent", false, 2)));
+        // new-parent was unlinked earlier: parent_id nulled, idle=true, but the row itself was never deleted
+        when(orgHierarchyRepository.findById("new-parent"))
+                .thenReturn(Optional.of(new OrgHierarchyDto("new-parent", "DG Medical", null, true, 0)));
+        when(orgHierarchyValidator.hasParent(any())).thenReturn(true);
+
+        MoveOrgRequestBody body = new MoveOrgRequestBody("org-x", "new-parent");
+        ApiRequest<MoveOrgRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        ServiceException thrown = assertThrows(ServiceException.class, () -> service.moveOrgInHierarchy(request, "token"));
+        assertEquals(ErrorCode.NOT_LINKED, thrown.errorCode());
+        verify(orgHierarchyRepository, never()).setParent(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void moveOrgInHierarchyRejectsWhenNewParentHasNoRowInTheHierarchyAtAll() {
+        OrganisationRecord orgRecord = new OrganisationRecord("org-x", "SIFPSA", true, "root-1", 18, "Directorate", "ministry");
+        OrganisationRecord newParentRecord = new OrganisationRecord("new-parent", "DG Medical", true, "root-1", 18, "Directorate", "ministry");
+        when(cassandraUtils.fetchBatchOrganisationsFromTable(List.of("org-x", "new-parent")))
+                .thenReturn(Map.of("org-x", orgRecord, "new-parent", newParentRecord));
+        when(orgHierarchyRepository.findById("org-x"))
+                .thenReturn(Optional.of(new OrgHierarchyDto("org-x", "SIFPSA", "old-parent", false, 2)));
+        when(orgHierarchyRepository.findById("new-parent")).thenReturn(Optional.empty());
+        when(orgHierarchyValidator.hasParent(any())).thenReturn(true);
+
+        MoveOrgRequestBody body = new MoveOrgRequestBody("org-x", "new-parent");
+        ApiRequest<MoveOrgRequestBody> request = new ApiRequest<>();
+        request.setRequest(body);
+
+        ServiceException thrown = assertThrows(ServiceException.class, () -> service.moveOrgInHierarchy(request, "token"));
+        assertEquals(ErrorCode.ORG_NOT_FOUND, thrown.errorCode());
         verify(orgHierarchyRepository, never()).setParent(anyString(), anyString(), anyString());
     }
 

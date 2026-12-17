@@ -155,6 +155,13 @@ public class OrgHierarchyValidator {
         }
     }
 
+    public void requireParentCurrentlyLinked(String parentId, OrgHierarchyDto existingParentRow) {
+        if (existingParentRow.idle()) {
+            log.warn("Rejected linking under parentId={}: its org_hierarchy row is idle (unlinked, never relinked)", parentId);
+            throw new ServiceException(ErrorCode.NOT_LINKED, Constants.ERR_PARENT_NOT_LINKED_IN_HIERARCHY);
+        }
+    }
+
     public void requireChildLevelWithinMax(String parentId, int parentLevel) {
         int childLevel = parentLevel + 1;
         if (childLevel > Constants.MAX_ALLOWED_LEVEL) {
